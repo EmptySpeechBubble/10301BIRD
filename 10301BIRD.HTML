@@ -1721,6 +1721,20 @@ const CHIRP_TYPES = {
 // Active chirps in the world
 let activeChirps = []; // {x, y, type, timestamp, birdId}
 
+// EMOJI CONVERSATIONS: Birds sometimes have emoji conversations!
+let emojiConversations = []; // {bird1, bird2, exchanges: [{bird, emoji, timestamp}], startTime}
+let lastEmojiConversationTime = 0;
+
+// Emoji sets for different situations
+const EMOJI_SETS = {
+    FOOD: ['🌽', '🍞', '🐛', '🌰', '🍇', '🥜', '🌾'],
+    WEATHER: ['☀️', '🌧️', '❄️', '☁️', '🌈', '⛈️', '💨'],
+    STATES: ['😊', '😴', '🤔', '😋', '😰', '😎', '🥱', '🤗'],
+    NATURE: ['🌳', '🌸', '🍃', '💐', '🌺', '🦋', '🐝'],
+    REACTIONS: ['❓', '❗', '💭', '💬', '👀', '👍', '😅'],
+    RANDOM: ['🎵', '✨', '💫', '⭐', '🎨', '🎭', '🎪']
+};
+
 // Sentinel rotation tracking
 let currentSentinels = new Map(); // Maps flock groups to sentinel bird
 let sentinelRotationTimers = new Map(); // Track when to rotate sentinel
@@ -17877,9 +17891,204 @@ function spawnOwls() {
         toggleWindChimeBtn.textContent = '🔔 Wind Chimes: OFF';
         toggleWindChimeBtn.style.background = '#f44336'; // Red background
     }
-    
+
     debugLog("Wind chimes disabled due to timeout");
 }
+
+        // EMOJI CONVERSATION SYSTEM
+        function startEmojiConversation() {
+            const now = Date.now();
+
+            // Only start new conversation once or twice a day (rare!)
+            // Game day is ~4 minutes, so check every 2-4 minutes (120000-240000ms)
+            if (now - lastEmojiConversationTime < 120000 + Math.random() * 120000) {
+                return;
+            }
+
+            // Need at least 2 birds
+            if (birds.length < 2) return;
+
+            // Find two birds close to each other (but not the same bird)
+            const bird1 = birds[Math.floor(Math.random() * birds.length)];
+            const nearbyBirds = birds.filter(b =>
+                b !== bird1 &&
+                distance(bird1.x, bird1.y, b.x, b.y) < 200
+            );
+
+            if (nearbyBirds.length === 0) return;
+
+            const bird2 = nearbyBirds[Math.floor(Math.random() * nearbyBirds.length)];
+
+            // Choose a conversation topic based on current conditions
+            let emojiSet = EMOJI_SETS.RANDOM;
+            const rand = Math.random();
+
+            if (isRaining) {
+                emojiSet = EMOJI_SETS.WEATHER;
+            } else if (foodItems.length > 10) {
+                emojiSet = EMOJI_SETS.FOOD;
+            } else if (Math.random() < 0.3) {
+                emojiSet = EMOJI_SETS.NATURE;
+            } else if (Math.random() < 0.5) {
+                emojiSet = EMOJI_SETS.STATES;
+            }
+
+            // Start conversation with 3-5 exchanges
+            const numExchanges = 3 + Math.floor(Math.random() * 3);
+            const exchanges = [];
+
+            // Pick a shared emoji that both birds might use (for repeating)
+            const sharedEmoji = emojiSet[Math.floor(Math.random() * emojiSet.length)];
+
+            // Create exchanges
+            for (let i = 0; i < numExchanges; i++) {
+                const currentBird = i % 2 === 0 ? bird1 : bird2;
+
+                // 30% chance to use shared emoji (birds "agreeing" on a topic)
+                let emoji;
+                if (i > 0 && Math.random() < 0.3) {
+                    emoji = sharedEmoji;
+                } else {
+                    // Mix in reactions occasionally
+                    if (i > 1 && Math.random() < 0.25) {
+                        emoji = EMOJI_SETS.REACTIONS[Math.floor(Math.random() * EMOJI_SETS.REACTIONS.length)];
+                    } else {
+                        emoji = emojiSet[Math.floor(Math.random() * emojiSet.length)];
+                    }
+                }
+
+                exchanges.push({
+                    bird: currentBird,
+                    emoji: emoji,
+                    timestamp: now + (i * 1500) // 1.5 seconds between each exchange
+                });
+            }
+
+            emojiConversations.push({
+                bird1: bird1,
+                bird2: bird2,
+                exchanges: exchanges,
+                startTime: now,
+                currentExchange: 0
+            });
+
+            lastEmojiConversationTime = now;
+            debugLog(`Emoji conversation started between ${getBirdName(bird1)} and ${getBirdName(bird2)}!`);
+        }
+
+        // Get emoji based on bird's current state
+        function getStateEmoji(bird) {
+            // Check weather first
+            if (isRaining) {
+                return ['☔', '🌧️', '💧'][Math.floor(Math.random() * 3)];
+            }
+
+            // Check bird state
+            switch(bird.state) {
+                case BIRD_STATES.FEEDING:
+                case BIRD_STATES.PECKING:
+                    return ['😋', '🍽️', '🌽'][Math.floor(Math.random() * 3)];
+                case BIRD_STATES.SLEEPING:
+                    return ['😴', '💤', '🥱'][Math.floor(Math.random() * 3)];
+                case BIRD_STATES.FLEEING:
+                    return ['😰', '😱', '💨'][Math.floor(Math.random() * 3)];
+                case BIRD_STATES.BATHING:
+                    return ['💦', '🛁', '✨'][Math.floor(Math.random() * 3)];
+                case BIRD_STATES.DRINKING:
+                    return ['💧', '🥤', '💦'][Math.floor(Math.random() * 3)];
+                case BIRD_STATES.BUILDING:
+                    return ['🏗️', '🪹', '🌿'][Math.floor(Math.random() * 3)];
+                case BIRD_STATES.PERCHED:
+                    return ['🎵', '😊', '👀'][Math.floor(Math.random() * 3)];
+                default:
+                    return ['😊', '🤔', '👍'][Math.floor(Math.random() * 3)];
+            }
+        }
+
+        // Update and draw emoji conversations
+        function updateEmojiConversations(now) {
+            // Remove finished conversations
+            emojiConversations = emojiConversations.filter(convo => {
+                const lastExchange = convo.exchanges[convo.exchanges.length - 1];
+                return now - lastExchange.timestamp < 2000; // Keep for 2 seconds after last exchange
+            });
+
+            // Draw active emoji exchanges
+            emojiConversations.forEach(convo => {
+                convo.exchanges.forEach(exchange => {
+                    // Only show if it's time for this exchange
+                    if (now >= exchange.timestamp && now - exchange.timestamp < 2000) {
+                        const age = now - exchange.timestamp;
+                        const progress = age / 2000;
+                        const opacity = 1 - progress;
+                        const floatUp = progress * 30;
+
+                        ctx.save();
+                        ctx.globalAlpha = opacity;
+
+                        // Draw with white border (speech bubble style)
+                        ctx.font = 'bold 28px Arial';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+
+                        const x = exchange.bird.x;
+                        const y = exchange.bird.y - 20 - floatUp;
+
+                        // White border/outline (thicker for speech bubble effect)
+                        ctx.strokeStyle = 'white';
+                        ctx.lineWidth = 4;
+                        ctx.strokeText(exchange.emoji, x, y);
+
+                        // Draw emoji
+                        ctx.fillText(exchange.emoji, x, y);
+
+                        ctx.restore();
+                    }
+                });
+            });
+
+            // BONUS: Birds sometimes show state-based emojis (rare, individual expressions)
+            // This is separate from conversations - just a bird expressing itself
+            birds.forEach(bird => {
+                if (!bird.lastEmojiTime) bird.lastEmojiTime = 0;
+
+                // Very rare chance for a bird to show a state emoji (0.005% per frame)
+                if (Math.random() < 0.00005 && now - bird.lastEmojiTime > 30000) {
+                    const stateEmoji = getStateEmoji(bird);
+                    bird.currentEmoji = stateEmoji;
+                    bird.emojiTimestamp = now;
+                    bird.lastEmojiTime = now;
+                }
+
+                // Draw bird's state emoji if active
+                if (bird.currentEmoji && now - bird.emojiTimestamp < 2000) {
+                    const age = now - bird.emojiTimestamp;
+                    const progress = age / 2000;
+                    const opacity = 1 - progress;
+                    const floatUp = progress * 30;
+
+                    ctx.save();
+                    ctx.globalAlpha = opacity;
+
+                    ctx.font = 'bold 24px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+
+                    const x = bird.x;
+                    const y = bird.y - 20 - floatUp;
+
+                    // White border
+                    ctx.strokeStyle = 'white';
+                    ctx.lineWidth = 4;
+                    ctx.strokeText(bird.currentEmoji, x, y);
+
+                    // Draw emoji
+                    ctx.fillText(bird.currentEmoji, x, y);
+
+                    ctx.restore();
+                }
+            });
+        }
 
         // Draw visual music notes for chirps (accessibility feature for hearing impaired)
         function drawChirpMusicNotes(now) {
@@ -19054,6 +19263,14 @@ for (let i = owls.length - 1; i >= 0; i--) {
     // === NEW BEHAVIOR SYSTEM UPDATES ===
     // Process synchronized chirping (reuse 'now' from line 13091)
     activeChirps = activeChirps.filter(chirp => now - chirp.timestamp < 2000); // Keep chirps for 2 seconds
+
+    // EMOJI CONVERSATIONS: Check if we should start a new conversation (very rare!)
+    if (Math.random() < 0.0001 && birds.length >= 2) { // 0.01% chance per frame (~once every 2-4 minutes)
+        startEmojiConversation();
+    }
+
+    // Update and draw emoji conversations
+    updateEmojiConversations(now);
 
     // Draw visual music notes for chirps (accessibility feature)
     drawChirpMusicNotes(now);
