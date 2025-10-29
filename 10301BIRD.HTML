@@ -1828,12 +1828,16 @@ let rainsCompleted = 0; // Track number of completed rain events (for pond forma
             'Sage', 'Wisdom', 'Oracle', 'Seer', 'Prophet', 'Mystic'
         ];
 
-        // Tree name pool
+        // Tree name pool - WHIMSICAL NAMES!
         const TREE_NAME_POOL = [
-            'Oakley', 'Aspen', 'Sequoia', 'Redwood', 'Cypress', 'Magnolia', 'Elm', 'Hickory',
-            'Sycamore', 'Chestnut', 'Juniper', 'Acacia', 'Baobab', 'Elder', 'Elderwood', 'Ironwood',
-            'Thornwood', 'Greenleaf', 'Strongbranch', 'Deeproot', 'Tallshade', 'Oldgrowth', 'Wisewood', 'Ancientbark',
-            'Spruce', 'Fir', 'Hemlock', 'Larch', 'Yew', 'Hawthorn'
+            'Mr. Branches', 'Lady Leafsworth', 'Sir Twiggins', 'Dame Barkley', 'Lord Canopy',
+            'Professor Rootbeard', 'Captain Timber', 'Duchess Fernleaf', 'Baron von Shade',
+            'Dr. Photosynthesis', 'Count Chlorophyll', 'Madame Greenery', 'General Oaksworth',
+            'Colonel Conifer', 'Major Maple', 'Sergeant Sprout', 'Admiral Acorn',
+            'Squire Sapwood', 'Prince Pinecone', 'King Knothole', 'Queen Quercus',
+            'Chancellor Chestnut', 'Archbishop Ash', 'Duke Deciduous', 'Viscount Vine',
+            'Baroness Birch', 'Earl Evergreen', 'Marquis Magnolia', 'Sultan Sycamore',
+            'Emperor Elder', 'Empress Elm', 'Tsar Tamarack', 'Pharaoh Fig'
         ];
 
         const FROG_NAME_POOL = [
@@ -2460,8 +2464,8 @@ function createFlower(x, y) {
         function createWindChime(treeX, treeY, trunkHeight) {
             // Wind chime hangs from tree branch
             const windChime = {
-                x: treeX + (Math.random() - 0.5) * 40, // Offset from tree center
-                y: treeY - trunkHeight * 0.7, // Hangs from upper part of tree
+                x: treeX + (Math.random() - 0.5) * 25, // FIXED: Reduced offset (was 40, now 25) to keep chime closer to tree
+                y: treeY - trunkHeight * 0.75, // FIXED: Hang from slightly higher position (was 0.7, now 0.75) to ensure it touches tree
                 swingAngle: 0,
                 swingSpeed: 0.004 + Math.random() * 0.004, // Further slowed to 0.004-0.008 (80% slower than original)
                 swingAmplitude: 0.04 + Math.random() * 0.04, // Further reduced to 0.04-0.08 (gentle sway)
@@ -5664,19 +5668,30 @@ currentHour = Math.floor(((timeOfDay < 1 ? timeOfDay * 12 : 12 + (timeOfDay - 1)
                     amount *= 0.3; // Reduce damage by 70%
                     debugLog("Bird defended nest from attack!");
                 }
-                
+
                 this.health -= amount;
-                
+
                 // Also affect condition
                 this.condition = Math.max(0, this.condition - amount);
                 this.checkCondition();
 
-                
-                
+
+
                 if (this.health <= 0) {
                     this.isComplete = false;
                     this.materialsCollected = Math.floor(this.materialsCollected / 2);
                     this.health = 50;
+
+                    // FIXED: Make ALL baby birds fall when nest is destroyed
+                    const babiesInNest = babyBirds.filter(baby =>
+                        baby.associatedNest === this || distance(baby.x, baby.y, this.x, this.y) < 20
+                    );
+
+                    for (const baby of babiesInNest) {
+                        baby.startFalling();
+                        debugLog(`Baby bird falling from destroyed nest!`);
+                    }
+
                     if (this.occupiedBy) {
                         this.occupiedBy.myNest = null;
                         this.occupiedBy = null;
@@ -5753,20 +5768,18 @@ currentHour = Math.floor(((timeOfDay < 1 ? timeOfDay * 12 : 12 + (timeOfDay - 1)
                     this.materialsCollected = Math.floor(NEST_MATERIALS_NEEDED / 2); // Nest partially collapses
                     this.readyForBabies = false;
                     debugLog(`Nest at (${this.x}, ${this.y}) has collapsed due to poor condition!`);
-                    
-                    // Any baby birds in collapsed nest may be endangered
-                    const babiesInNest = babyBirds.filter(baby => 
-                        distance(baby.x, baby.y, this.x, this.y) < 20
+
+                    // FIXED: ALL baby birds fall from collapsed nest (was 25% chance, now 100%)
+                    const babiesInNest = babyBirds.filter(baby =>
+                        baby.associatedNest === this || distance(baby.x, baby.y, this.x, this.y) < 20
                     );
-                    
+
                     for (const baby of babiesInNest) {
-                        // 25% chance baby falls from collapsed nest
-                        if (Math.random() < 0.25) {
-                            // Baby falls from nest
-                            baby.startFalling();
-                        }
+                        // Baby falls from collapsed nest
+                        baby.startFalling();
+                        debugLog(`Baby bird falling from collapsed nest!`);
                     }
-                    
+
                     // Alert occupying bird
                     if (this.occupiedBy) {
                         this.occupiedBy.myNest = null; // Bird loses connection to nest
@@ -7386,6 +7399,22 @@ if (timeOfDay < 1 && Math.random() < 0.001) {
                 if (shouldRemove) {
                     // Remove nests associated with this tree (fix floating nest bug)
                     nests = nests.filter(nest => nest.tree !== tree);
+
+                    // FIXED: Make birds fly away when their tree disappears
+                    birds.forEach(bird => {
+                        if (bird.perchTarget && bird.perchTarget.tree === tree) {
+                            // Bird was perched/sleeping on this tree - make them fly away
+                            bird.perchTarget = null;
+                            bird.state = BIRD_STATES.FLYING;
+                            bird.stateTimer = 0;
+                            // Generate path to fly to a safe location
+                            const targetX = 100 + Math.random() * (canvas.width - 200);
+                            const targetY = 100 + Math.random() * (canvas.height * 0.3);
+                            bird.generatePath(targetX, targetY);
+                            debugLog(`Bird flying away - tree disappeared!`);
+                        }
+                    });
+
                     trees.splice(treeIndex, 1);
                 } else {
                     tree.draw();
@@ -7413,6 +7442,22 @@ if (timeOfDay < 1 && Math.random() < 0.001) {
                     const removedTree = trees[leastHealthyIndex];
                     // Remove nests associated with this tree (fix floating nest bug)
                     nests = nests.filter(nest => nest.tree !== removedTree);
+
+                    // FIXED: Make birds fly away when their tree is removed
+                    birds.forEach(bird => {
+                        if (bird.perchTarget && bird.perchTarget.tree === removedTree) {
+                            // Bird was perched/sleeping on this tree - make them fly away
+                            bird.perchTarget = null;
+                            bird.state = BIRD_STATES.FLYING;
+                            bird.stateTimer = 0;
+                            // Generate path to fly to a safe location
+                            const targetX = 100 + Math.random() * (canvas.width - 200);
+                            const targetY = 100 + Math.random() * (canvas.height * 0.3);
+                            bird.generatePath(targetX, targetY);
+                            debugLog(`Bird flying away - tree removed!`);
+                        }
+                    });
+
                     debugLog(`Removing unhealthy tree at index ${leastHealthyIndex} with health ${lowestHealth}`);
                     trees.splice(leastHealthyIndex, 1);
                 }
@@ -7773,10 +7818,16 @@ if (timeOfDay < 1 && Math.random() < 0.001) {
                 // Clear existing path
                 this.path = [];
                 this.pathIndex = 0;
-                
+
+                // FIXED: Use responsive scaling for bounds to work on high-res monitors
+                const responsiveScale = getResponsiveScale();
+                const marginX = 100 * responsiveScale;
+                const marginY = 80 * responsiveScale;
+
                 // Keep target coordinates within visible bounds with more margin
-                targetX = Math.max(100, Math.min(canvas.width - 100, targetX));
-                targetY = Math.max(80, Math.min(canvas.height * GROUND_HEIGHT_RATIO - 50, targetY));
+                targetX = Math.max(marginX, Math.min(canvas.width - marginX, targetX));
+                // CRITICAL FIX: Allow birds to reach ground level (remove the -50 offset that was preventing ground landing)
+                targetY = Math.max(marginY, Math.min(canvas.height * GROUND_HEIGHT_RATIO + 60, targetY));
                 
                 // Check for problematic target locations with larger buffer
                 const isTargetInProblemArea = problemAreas.some(area => 
@@ -10963,18 +11014,18 @@ if (this.pathIndex >= this.path.length) {
         // V40 FIX: Add transitions to other calm ground states
         const transitionRoll = Math.random();
 
-        if (transitionRoll < 0.4) {
-            // 40% - Perch (most common after hopping)
+        if (transitionRoll < 0.35) {
+            // 35% - Perch (most common after hopping)
             this.findPerch();
             this.hopData = null;
             debugLog("Bird finished hopping, going to perch");
-        } else if (transitionRoll < 0.6) {
-            // 20% - Rest on ground
+        } else if (transitionRoll < 0.5) {
+            // 15% - Rest on ground
             this.state = BIRD_STATES.RESTING;
             this.stateTimer = 0;
             this.hopData = null;
             debugLog("Bird finished hopping, now resting on ground");
-        } else if (transitionRoll < 0.75 && foodItems.length > 0) {
+        } else if (transitionRoll < 0.65 && foodItems.length > 0) {
             // 15% - Peck for food (if food exists)
             const nearbyFood = foodItems.find(f => distance(this.x, this.y, f.x, f.y) < 100);
             if (nearbyFood) {
@@ -10988,7 +11039,7 @@ if (this.pathIndex >= this.path.length) {
                 this.stateTimer = 0;
                 this.hopData = null;
             }
-        } else if (transitionRoll < 0.85 && puddles.length > 0) {
+        } else if (transitionRoll < 0.75 && puddles.length > 0) {
             // 10% - Bathe (if puddles exist)
             const nearbyPuddle = puddles.find(p => distance(this.x, this.y, p.x, p.y) < 120);
             if (nearbyPuddle) {
@@ -10997,6 +11048,20 @@ if (this.pathIndex >= this.path.length) {
                 this.stateTimer = 0;
                 this.hopData = null;
                 debugLog("Bird finished hopping, going to bathe");
+            } else {
+                this.state = BIRD_STATES.RESTING;
+                this.stateTimer = 0;
+                this.hopData = null;
+            }
+        } else if (transitionRoll < 0.85 && (puddles.length > 0 || ponds.length > 0)) {
+            // FIXED: 10% - Drink from nearby water (puddles or ponds)
+            const nearbyPuddle = puddles.find(p => distance(this.x, this.y, p.x, p.y) < 120);
+            const nearbyPond = ponds.find(p => distance(this.x, this.y, p.x, p.y) < 150);
+            if (nearbyPuddle || nearbyPond) {
+                this.state = BIRD_STATES.DRINKING;
+                this.stateTimer = 0;
+                this.hopData = null;
+                debugLog("Bird finished hopping, going to drink from water");
             } else {
                 this.state = BIRD_STATES.RESTING;
                 this.stateTimer = 0;
@@ -13914,10 +13979,15 @@ class Crow {
         // Clear existing path
         this.path = [];
         this.pathIndex = 0;
-        
+
+        // FIXED: Use responsive scaling for high-res monitors
+        const responsiveScale = getResponsiveScale();
+        const margin = 50 * responsiveScale;
+
         // Keep target coordinates within visible bounds
-        targetX = Math.max(50, Math.min(canvas.width - 50, targetX));
-        targetY = Math.max(50, Math.min(canvas.height * GROUND_HEIGHT_RATIO - 20, targetY));
+        targetX = Math.max(margin, Math.min(canvas.width - margin, targetX));
+        // Allow squirrels to reach ground level
+        targetY = Math.max(margin, Math.min(canvas.height * GROUND_HEIGHT_RATIO + 20, targetY));
         
         // Start path at current position
         this.path.push({ x: this.x, y: this.y });
@@ -17743,12 +17813,25 @@ function spawnOwls() {
     const now = Date.now();
 
     // IMPROVED TIMING: More frequent chimes for better audio feedback (8-20 seconds)
-    if (now - lastWindChimeTime > 8000 + Math.random() * 12000) {
-        // Notes for wind chimes (pentatonic scale for more pleasant sound)
-        const notes = ['C', 'D', 'E', 'G', 'A'];
+    // ENHANCED: More frequent chimes during rain (3-10 seconds)
+    const baseDelay = isRaining ? 3000 : 8000;
+    const randomDelay = isRaining ? 7000 : 12000;
+    if (now - lastWindChimeTime > baseDelay + Math.random() * randomDelay) {
+        // ENHANCED: Multiple wind chime melodies for more variety
+        const melodies = [
+            ['C', 'D', 'E', 'G', 'A'],      // Pentatonic (original)
+            ['C', 'E', 'F', 'G', 'A', 'C'], // Major pentatonic with octave
+            ['A', 'C', 'D', 'E', 'G'],      // Minor pentatonic
+            ['C', 'D', 'F', 'G', 'A'],      // Suspended pentatonic
+            ['G', 'A', 'C', 'D', 'E'],      // Shifted pentatonic
+            ['E', 'G', 'A', 'C', 'D']       // Another variation
+        ];
 
-        // WIND PASSING THROUGH: Play 2-4 notes in sequence as if wind passes through the chimes
-        const numNotes = 2 + Math.floor(Math.random() * 3); // 2-4 notes
+        // Randomly select a melody
+        const notes = melodies[Math.floor(Math.random() * melodies.length)];
+
+        // WIND PASSING THROUGH: Play 2-5 notes in sequence as if wind passes through the chimes
+        const numNotes = 2 + Math.floor(Math.random() * 4); // 2-5 notes (was 2-4)
         const startIdx = Math.floor(Math.random() * (notes.length - numNotes + 1));
         const direction = Math.random() < 0.5 ? 1 : -1; // Ascending or descending
 
@@ -17775,9 +17858,12 @@ function spawnOwls() {
             clearTimeout(windChimeTimeout);
         }
 
-        // Calculate random delay between 8-20 seconds (matches timing check above)
-        const nextChimeDelay = 8000 + Math.random() * 12000;
-        debugLog(`Scheduling next wind chime in ${Math.round(nextChimeDelay/1000)} seconds`);
+        // ENHANCED: Calculate delay based on weather (more frequent during rain)
+        // Rain: 3-10 seconds, Normal: 8-20 seconds
+        const baseNextDelay = isRaining ? 3000 : 8000;
+        const randomNextDelay = isRaining ? 7000 : 12000;
+        const nextChimeDelay = baseNextDelay + Math.random() * randomNextDelay;
+        debugLog(`Scheduling next wind chime in ${Math.round(nextChimeDelay/1000)} seconds ${isRaining ? '(raining)' : ''}`);
 
         windChimeTimeout = setTimeout(() => {
             // Recursively call playWindChimes to play next sound and schedule the next one
@@ -19247,34 +19333,55 @@ function drawFullScene() {
         function startAnimation() {
             if (animationRunning) return;
             
-            // Create initial trees
-            const initialTreeCount = 5 + Math.floor(Math.random() * 3);
-            for (let i = 0; i < initialTreeCount; i++) {
-                const x = 100 + (i * (canvas.width - 200) / initialTreeCount) + 
-                    (Math.random() - 0.5) * 100;
-                
-                // Varied tree sizes
-                const isTall = Math.random() < 0.2;
-                const trunkHeight = isTall ? 
-                    150 + Math.random() * 60 : 
-                    100 + Math.random() * 40;
-                const trunkWidth = isTall ? 
-                    20 + Math.random() * 10 : 
-                    15 + Math.random() * 8;
-                const leafRadius = isTall ? 
-                    50 + Math.random() * 20 : 
-                    40 + Math.random() * 15;
-                
-                if (isTall) tallTreeCount++;
-                
-                // Always include some branches
-                trees.push(new Tree(
-                    x, 
-                    trunkWidth, 
-                    trunkHeight, 
-                    leafRadius, 
-                    true // Always include branches for initial trees
-                ));
+            // IMPROVED: Create initial trees with better clustering and responsive count
+            // Scale tree count based on screen width (more trees on wider screens)
+            const baseTreeCount = 5 + Math.floor(Math.random() * 3);
+            const widthFactor = Math.max(1, canvas.width / 1920); // 1920px baseline
+            const initialTreeCount = Math.floor(baseTreeCount * widthFactor);
+
+            // Create tree clusters for more natural distribution
+            const clusterCount = Math.floor(initialTreeCount / 2.5); // 2-3 trees per cluster
+            const clusters = [];
+
+            for (let c = 0; c < clusterCount; c++) {
+                const clusterX = 100 + (c * (canvas.width - 200) / clusterCount) +
+                    (Math.random() - 0.5) * 200; // More random cluster positioning
+                const clusterSize = 2 + Math.floor(Math.random() * 2); // 2-3 trees per cluster
+                clusters.push({ x: clusterX, size: clusterSize });
+            }
+
+            // Spawn trees in clusters
+            for (const cluster of clusters) {
+                for (let i = 0; i < cluster.size; i++) {
+                    // Trees cluster closer together (±80px instead of evenly spaced)
+                    const x = cluster.x + (Math.random() - 0.5) * 160;
+
+                    // Ensure tree stays on screen
+                    const clampedX = Math.max(100, Math.min(canvas.width - 100, x));
+
+                    // Varied tree sizes
+                    const isTall = Math.random() < 0.2;
+                    const trunkHeight = isTall ?
+                        150 + Math.random() * 60 :
+                        100 + Math.random() * 40;
+                    const trunkWidth = isTall ?
+                        20 + Math.random() * 10 :
+                        15 + Math.random() * 8;
+                    const leafRadius = isTall ?
+                        50 + Math.random() * 20 :
+                        40 + Math.random() * 15;
+
+                    if (isTall) tallTreeCount++;
+
+                    // Always include some branches
+                    trees.push(new Tree(
+                        clampedX,
+                        trunkWidth,
+                        trunkHeight,
+                        leafRadius,
+                        true // Always include branches for initial trees
+                    ));
+                }
             }
             
             // Add initial birds with staggered entry
@@ -20746,15 +20853,8 @@ if (gameboy) {
     scatterFood(scaledX, scaledY, 3, true);
     debugLog(`Food scattered at web coordinates (${scaledX}, ${scaledY})`);
 
-    // Play gentle windchime notes on food scatter (like a pleasant feedback sound)
-    if (windChimeEnabled && audioContext && windChimeSounds) {
-        const notes = ['C', 'D', 'E']; // Quick 3-note cascade
-        notes.forEach((note, i) => {
-            setTimeout(() => {
-                playNote(note, 3);
-            }, i * 80);
-        });
-    }
+    // FIXED: Removed wind chime sound feedback on food scatter
+    // Wind chime sounds should only play when clicking ON the wind chime or from ambient wind
 });
 
 // Enhanced: Mouse move handler for bird hover detection
@@ -20823,9 +20923,43 @@ canvas.addEventListener('touchstart', (e) => {
         const rect = canvas.getBoundingClientRect();
         const x = e.touches[0].clientX - rect.left;
         const y = e.touches[0].clientY - rect.top;
-        
-        scatterFood(x, y, 5);
-        debugLog(`Food scattered via touch at (${x}, ${y})`);
+
+        // FIXED: Add bird locking functionality for mobile (same as desktop)
+        // Scale coordinates based on canvas transform
+        const scaledX = (x - cameraOffsetX) / cameraScale;
+        const scaledY = y / cameraScale;
+
+        let clickedBird = false;
+
+        // Check if bird was clicked
+        for (const bird of birds) {
+            const birdDist = Math.sqrt(
+                Math.pow(scaledX - bird.x, 2) +
+                Math.pow(scaledY - bird.y, 2)
+            );
+            if (birdDist < 30) { // 30px click radius for birds
+                clickedBird = true;
+                if (lockedAnimal === bird && lockedAnimalType === 'bird') {
+                    // Unlock if clicking same bird
+                    lockedAnimal = null;
+                    lockedAnimalType = null;
+                    debugLog(`Unlocked from bird (mobile)`);
+                } else {
+                    // Lock onto bird
+                    lockedAnimal = bird;
+                    lockedAnimalType = 'bird';
+                    lockedAnimalTime = Date.now();
+                    debugLog(`Locked onto bird: ${getBirdName(bird)} (mobile)`);
+                }
+                return; // Don't scatter food when clicking bird
+            }
+        }
+
+        // If didn't click a bird, scatter food
+        if (!clickedBird) {
+            scatterFood(scaledX, scaledY, 5, true);
+            debugLog(`Food scattered via touch at (${scaledX}, ${scaledY})`);
+        }
     }
 });
 
